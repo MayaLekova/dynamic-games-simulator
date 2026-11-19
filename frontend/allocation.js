@@ -16,7 +16,11 @@ const Priority = {
 
 // Sample number of spaces for each subzone
 // total: 56
-let spaces_per_subzone = [5, 3, 7, 65, 4, 2, 10];
+// Equivalent to `K` in the papers.
+let spaces_per_subzone = [5, 3, 7, 65, 4, 2, 10, 20, 1,
+  1, 4, 10, 20,         // spaces for 100 users
+  100, 400, 1000, 2000, // spaces for 10k users
+];
 // At each re-distribution it's possible that the surplus
 // karma is not divisible by the number of users; thus we
 // give the opportunity to accumulate the extra karma
@@ -39,6 +43,8 @@ function test_allocate() {
     { high: 3, medium: 1, low: 0, remaining: 0 },
     { high: 2, medium: 0, low: 0, remaining: 0 },
     { high: 3, medium: 4, low: 3, remaining: 0 },   // space for everyone
+    { high: 3, medium: 4, low: 3, remaining: 0 },   // space for everyone
+    { high: 1, medium: 0, low: 0, remaining: 0 },
   ];
 
   function compare(a, b) {
@@ -48,7 +54,8 @@ function test_allocate() {
       a.remaining == b.remaining;
   }
 
-  for (let subzone = 0; subzone < spaces_per_subzone.length; ++subzone) {
+  // Run only tests for subzones which have corresponding expectations. 
+  for (let subzone = 0; subzone < results_per_subzone.length; ++subzone) {
     let alloc = allocate(subzone, sample_bids);
     let expected = results_per_subzone[subzone];
     if (!compare(alloc, expected)) {
@@ -64,9 +71,13 @@ function test_allocate() {
 // runs a large number of iterations (e.g. >1000)
 // with 25 users, random distribution of bids
 // and update their karma points respectively
-function stress_random(subzone, num_users_, iterations_, output_histogram) {
+function stress_random(
+    subzone, num_users_, iterations_, output_histogram) {
   let num_users = num_users_ || 25, iterations = iterations_ || 10;
-  let bids = [], karma = [],
+  let bids = [],  // vector with bids for all users; generated randomly
+    karma = [],   // vector of karma account balances
+    result = [],  // return value
+                  // - sparse array of karma vectors at iteration `i`
     bid_values = [0, Priority.low, Priority.medium, Priority.high];
 
   for (let user = 0; user < num_users; ++user) {
@@ -120,9 +131,12 @@ function stress_random(subzone, num_users_, iterations_, output_histogram) {
     debug_log('iteration ', i, '; karma: ', karma);
 
     if (output_histogram) {
-      const output_at_iter = [10, 100, 1000];
+      const output_at_iter = [10, 100, 1000,
+        2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000];
       if (output_at_iter.indexOf(i+1) < 0) continue;
 
+      // Copy the array to avoid over-writing it at the next iteration.
+      result[i] = Array.from(karma);
       console.log(i+1);
       console.log(karma);
     }
@@ -131,7 +145,7 @@ function stress_random(subzone, num_users_, iterations_, output_histogram) {
   let sum = 0;
   karma.forEach((n) => sum += n);
   debug_log('>>> sum: ', sum, '; total karma: ', 42 * num_users);
-  return karma;
+  return result;
 }
 
 // function to perform allocation for a given subzone.

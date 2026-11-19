@@ -119,6 +119,52 @@
       karma_distribution.value = karma_distribution_data;
     });
 
+    // Generating and downloading of a CSV file
+    // Source - https://stackoverflow.com/a/68146412
+    // Posted by kolypto, modified by community. See post 'Timeline' for change history
+    // Retrieved 2026-10-20, License - CC BY-SA 4.0
+    /**
+     * Convert a 2D array into a CSV string
+     */
+    function arrayToCsv(data){
+    return data.map(row =>
+      row
+      .map(String)  // convert every value to String
+      .map(v => v.replaceAll('"', '""'))  // escape double quotes
+      .map(v => `"${v}"`)  // quote it
+      .join(',')  // comma-separated
+    ).join('\r\n');  // rows starting on new lines
+    }
+
+    /**
+     * Pause execution to workaround Chrome's file downloading limit
+     * (up to 10 in a row)
+     * Source: https://stackoverflow.com/questions/53560991/automatic-file-downloads-limited-to-10-files-on-chrome-browser 
+     */
+    function pause(msec) {
+    return new Promise(
+      (resolve, reject) => {
+          setTimeout(resolve, msec || 1000);
+      }
+    );
+    }
+    /**
+     * Download contents as a file
+     * Source: https://stackoverflow.com/questions/14964035/how-to-export-javascript-array-info-to-csv-on-client-side
+     */
+    function downloadBlob(content, filename, contentType) {
+      // Create a blob
+      let blob = new Blob([content], { type: contentType });
+      let url = URL.createObjectURL(blob);
+
+      // Create a link to download it
+      let pom = document.createElement('a');
+      pom.href = url;
+      pom.setAttribute('download', filename);
+      pom.click();
+    }
+
+    
     createApp({
       setup() {
         function start_simulation() {
@@ -155,14 +201,74 @@
           console.log('----------- Testing -----------');
           allocation.test_allocate();
           console.log('----------- <END> -----------\n');
-          console.log('stress test for zone 6 [65 spaces for 100 users]:');
-          let karma_points = allocation.stress_random(
-            6,    // subzone
-            100,  // users
-            1000, // iterations
-            true  // output histogram
-          );
-          console.log(karma_points);
+        }
+        async function generate_data(subzone, users, iterations = 10000) {
+          const runs = 50;
+          // copy of the array from allocation.js
+          // TODO: export it from there instead of copying it.
+          const spaces_per_subzone = [5, 3, 7, 65, 4, 2, 10, 20, 1,
+            1, 4, 10, 20,         // spaces for 100 users
+            100, 400, 1000, 2000, // spaces for 10k users
+          ];
+          const spaces = spaces_per_subzone[subzone];
+
+          console.log(`stress test for zone ${subzone} [${spaces} spaces for ${users} users]:`);
+          let data_array_10 = [],
+              data_array_100 = [],
+              data_array_1000 = [],
+              data_array_10000 = [];
+          let analysis_array = [];
+          for (let iter = 1000; iter <= 10000; iter += 1000) {
+            analysis_array[iter] = [];
+          }
+          for (let i = 0; i < runs; ++i) {
+            let karma_points = allocation.stress_random(
+              subzone,    // subzone
+              users,  // users
+              10000, // iterations
+              true  // output histogram
+            );
+            console.log('Karma: ', karma_points);
+            data_array_10.push(karma_points[9]);
+            data_array_100.push(karma_points[99]);
+            data_array_1000.push(karma_points[999]);
+            data_array_10000.push(karma_points[9999]);
+
+            for (let iter = 1000; iter <= 10000; iter += 1000) {
+              analysis_array[iter].push(karma_points[iter - 1]);
+            }
+          }
+          let csv = arrayToCsv(data_array_10);
+          downloadBlob(csv, `export_${spaces}_spaces_${users}_users_iter_10.csv`, 'text/csv;charset=utf-8;');
+          csv = arrayToCsv(data_array_100);
+          downloadBlob(csv, `export_${spaces}_spaces_${users}_users_iter_100.csv`, 'text/csv;charset=utf-8;');
+          // csv = arrayToCsv(data_array_1000);
+          // downloadBlob(csv, 'export_1000.csv', 'text/csv;charset=utf-8;');
+          // csv = arrayToCsv(data_array_10000);
+          // downloadBlob(csv, 'export_10000.csv', 'text/csv;charset=utf-8;');
+
+          for (let iter = 1000; iter <= 10000; iter += 1000) {
+            if (iter === 3000) {
+              await pause(1000);
+            }
+            csv = arrayToCsv(analysis_array[iter]);
+            console.log('downloading iteration ', iter);
+            downloadBlob(csv, `export_${spaces}_spaces_${users}_users_iter_${iter}.csv`, 'text/csv;charset=utf-8;');
+          }
+          await pause(1000);
+        }
+        async function generate_all_data() {
+          // 100 users
+          await generate_data(9, 100);
+          await generate_data(10, 100);
+          await generate_data(11, 100);
+          await generate_data(12, 100);
+
+          // 10_000 users; warning: slow to generate
+          // await generate_data(13, 10000);
+          // await generate_data(14, 10000);
+          // await generate_data(15, 10000);
+          // await generate_data(16, 10000);
         }
         return {
           message,
@@ -171,7 +277,8 @@
           simulation_running,
           start_simulation,
           stop_simulation,
-          test
+          test,
+          generate_all_data
         }
       }
     }).mount('#app')
@@ -202,6 +309,9 @@
         </span>
         <span>
           <button @click="test">&#x26D7; Test</button>
+        </span>
+        <span>
+          <button @click="generate_all_data">Generate data</button>
         </span>
       </div>
 
